@@ -338,11 +338,43 @@ function cp_render_combined_feed() {
 }
 
 /**
- * Render the podcast feed.
+ * Send a podcast feed, from the cache when possible.
+ *
+ * Podcast apps and aggregators poll every feed many times a day. Building a feed
+ * queries every sermon and reads its audio attachment, so the finished XML is
+ * stored in a transient. The cache key carries a version number that
+ * cp_flush_podcast_feed_cache() bumps whenever anything in a feed changes.
+ * There is one key per feed, so the number of transients is bounded.
  *
  * @param int|null $church_term_id  Term ID from resource-church taxonomy, or null for the combined feed.
  */
 function cp_render_podcast_feed( $church_term_id = null ) {
+    $cache_key = 'cp_feed_' . (int) get_option( 'cp_feed_cache_version', 1 ) . '_' . ( $church_term_id === null ? 'all' : (int) $church_term_id );
+    $xml       = get_transient( $cache_key );
+
+    if ( ! is_string( $xml ) || $xml === '' ) {
+        ob_start();
+        $item_count = cp_build_podcast_feed( $church_term_id );
+        $xml        = ob_get_clean();
+
+        // An empty feed is more likely a temporary fault than the real state, so don't keep it.
+        if ( $item_count > 0 ) {
+            set_transient( $cache_key, $xml, (int) apply_filters( 'cp_feed_cache_ttl', HOUR_IN_SECONDS ) );
+        }
+    }
+
+    header( 'Content-Type: application/rss+xml; charset=UTF-8' );
+    echo $xml;
+}
+
+/**
+ * Build the podcast feed XML and echo it.
+ *
+ * @param int|null $church_term_id  Term ID from resource-church taxonomy, or null for the combined feed.
+ * @return int Number of episodes written.
+ */
+function cp_build_podcast_feed( $church_term_id = null ) {
+    $item_count = 0;
     ob_start();
 
     $global   = get_option( 'cp_settings', [] );
@@ -368,14 +400,8 @@ function cp_render_podcast_feed( $church_term_id = null ) {
 
     $args = [
         'post_type'      => 'resource',
-        'posts_per_page' => -1, // no cap within the date window below
+        'posts_per_page' => -1, // every published sermon; output is cached in cp_render_podcast_feed()
         'post_status'    => 'publish',
-        [
-            'key'     => 'resource_date',
-            'value'   => date( 'Ymd', strtotime( '-1 year' ) ),
-            'compare' => '>=',
-            'type'    => 'NUMERIC',
-        ],
         'meta_query'     => [
             [
                 'key'     => 'resource_include_in_podcast_feed',
@@ -404,7 +430,6 @@ function cp_render_podcast_feed( $church_term_id = null ) {
     $sermons = new WP_Query( $args );
 
     ob_end_clean();
-    header( 'Content-Type: application/rss+xml; charset=UTF-8' );
 
     echo '<?xml version="1.0" encoding="UTF-8"?>';
     ?><rss version="2.0"
@@ -474,6 +499,7 @@ function cp_render_podcast_feed( $church_term_id = null ) {
                 $subtitle       = implode( ' — ', $subtitle_parts );
 
                 if ( ! $audio_url ) continue;
+                $item_count++;
 
             ?>
                 <item>
@@ -506,7 +532,41 @@ function cp_render_podcast_feed( $church_term_id = null ) {
         </channel>
     </rss>
     <?php
+    return $item_count;
 }
+
+
+// ============================================================
+// 5a. FEED CACHE INVALIDATION
+// ============================================================
+
+/**
+ * Invalidate every cached podcast feed by bumping the cache version.
+ * Old transients are never read again and expire on their own.
+ */
+function cp_flush_podcast_feed_cache() {
+    update_option( 'cp_feed_cache_version', (int) get_option( 'cp_feed_cache_version', 1 ) + 1, true );
+}
+
+function cp_flush_podcast_feed_cache_for_post( $post_id ) {
+    if ( get_post_type( $post_id ) === 'resource' ) {
+        cp_flush_podcast_feed_cache();
+    }
+}
+
+// Sermons: edits, publishing (including scheduled), trashing, deleting, WP All Import rows,
+// and ACF fields, which are saved after save_post and include the audio file size/duration.
+add_action( 'save_post_resource', 'cp_flush_podcast_feed_cache' );
+add_action( 'acf/save_post', 'cp_flush_podcast_feed_cache_for_post', 30 );
+add_action( 'pmxi_saved_post', 'cp_flush_podcast_feed_cache_for_post', 20 );
+add_action( 'trashed_post', 'cp_flush_podcast_feed_cache_for_post' );
+add_action( 'untrashed_post', 'cp_flush_podcast_feed_cache_for_post' );
+add_action( 'before_delete_post', 'cp_flush_podcast_feed_cache_for_post' );
+
+// Feed settings: global options and per-church overrides.
+add_action( 'update_option_cp_settings', 'cp_flush_podcast_feed_cache' );
+add_action( 'edited_resource-church', 'cp_flush_podcast_feed_cache' );
+add_action( 'delete_resource-church', 'cp_flush_podcast_feed_cache' );
 
 
 // ============================================================

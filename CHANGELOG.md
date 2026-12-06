@@ -6,6 +6,14 @@
 - Podcast feeds are now cached for up to an hour per feed (filter: `cp_feed_cache_ttl`). The cache is cleared whenever a sermon is saved, published, trashed, deleted or imported, or the feed settings change. This stops every podcast-app poll from querying every sermon.
 - Removed the 12-month date filter added in 1.1.1. It was never applied (it sat outside `meta_query`), so feeds have always listed every sermon. They still do; the dead code is gone.
 
+## [1.1.7] - 2026-12-06
+
+### Security
+- The sermon summary in `<content:encoded>` is now passed through `wp_kses_post()`, and any `]]>` in it is split so it can't close the CDATA block early and inject raw XML into the feed.
+
+### Fixed
+- A sermon with a malformed `resource_date` no longer causes a fatal error that breaks the whole podcast feed; it falls back to the post date.
+
 ## [1.1.6] - 2026-07-23
 
 ### Fixed

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.7] - 2026-12-06
+
+### Security
+- The sermon summary in `<content:encoded>` is now passed through `wp_kses_post()`, and any `]]>` in it is split so it can't close the CDATA block early and inject raw XML into the feed.
+
+### Fixed
+- A sermon with a malformed `resource_date` no longer causes a fatal error that breaks the whole podcast feed; it falls back to the post date.
+
 ## [1.1.6] - 2026-07-23
 
 ### Fixed

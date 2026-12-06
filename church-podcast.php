@@ -3,14 +3,14 @@
  * Plugin Name: Church Podcast
  * Description: Podcast feed, audio metadata extraction, and podcast settings for sermon resources.
  * Plugin URI: https://github.com/ninefootone/church-podcast
- * Version: 1.1.6
+ * Version: 1.1.7
  * Author: ninefootone creative
  * Author URI: https://www.ninefootone.co.uk
  */
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'CP_VERSION', '1.1.6' );
+define( 'CP_VERSION', '1.1.7' );
 
 // Plugin Update Checker v5.5 (vendored — do not upgrade without testing)
 require_once plugin_dir_path( __FILE__ ) . 'lib/plugin-update-checker/plugin-update-checker.php';
@@ -445,9 +445,9 @@ function cp_render_podcast_feed( $church_term_id = null ) {
                 $post_id      = get_the_ID();
                 $post_title   = get_the_title();
                 $acf_date  = get_post_meta( $post_id, 'resource_date', true );
-                $post_date = $acf_date
-                    ? DateTime::createFromFormat( 'Ymd', $acf_date )->format( 'r' )
-                    : get_the_date( 'r' );
+                $acf_dt    = $acf_date ? DateTime::createFromFormat( 'Ymd', (string) $acf_date ) : false;
+                // A malformed resource_date used to be a fatal error that broke the whole feed.
+                $post_date = $acf_dt ? $acf_dt->format( 'r' ) : get_the_date( 'r' );
                 $post_url     = get_permalink();
 
                 $audio_id    = get_field( 'resource_audio', $post_id );
@@ -482,7 +482,7 @@ function cp_render_podcast_feed( $church_term_id = null ) {
                     <guid isPermaLink="true"><?php echo esc_url( $post_url ); ?></guid>
                     <pubDate><?php echo esc_xml( $post_date ); ?></pubDate>
                     <description><?php echo esc_xml( wp_strip_all_tags( $post_desc ) ); ?></description>
-                    <content:encoded><![CDATA[<?php echo $post_desc; ?>]]></content:encoded>
+                    <content:encoded><![CDATA[<?php echo str_replace( ']]>', ']]]]><![CDATA[>', wp_kses_post( $post_desc ) ); ?>]]></content:encoded>
                     <enclosure url="<?php echo esc_url( $audio_url ); ?>" length="<?php echo $file_size; ?>" type="audio/mpeg" />
                     <?php if ( $speaker ) : ?>
                     <itunes:author><?php echo esc_xml( $speaker ); ?></itunes:author>

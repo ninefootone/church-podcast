@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.8] - 2026-12-06
 
 ### Changed
 - Podcast feeds are now cached for up to an hour per feed (filter: `cp_feed_cache_ttl`). The cache is cleared whenever a sermon is saved, published, trashed, deleted or imported, or the feed settings change. This stops every podcast-app poll from querying every sermon.
